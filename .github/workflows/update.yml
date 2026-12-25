@@ -7,11 +7,16 @@ on:
     paths: [build.py, .github/workflows/update.yml]
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency: update
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - run: python3 build.py
@@ -20,6 +25,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add clima.ics
-          git commit -m "Update forecast" || exit 0
+          git diff --cached --quiet || git commit -m "Update forecast"
           git pull --rebase
           git push
+          mkdir site && cp clima.ics site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
