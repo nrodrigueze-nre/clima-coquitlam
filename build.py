@@ -13,12 +13,28 @@ URL = (
     "&hourly=weather_code"
     "&timezone=America%2FVancouver&forecast_days=16"
 )
+# Hourly codes from Environment Canada's models: high resolution for about 2 days, coarser after that.
+CANADA = (
+    "https://api.open-meteo.com/v1/forecast?latitude=49.2838&longitude=-122.7932"
+    "&hourly=weather_code&models=gem_seamless&timezone=America%2FVancouver&forecast_days=16"
+)
 NAMES = [(0, "Clear"), (2, "Partly cloudy"), (3, "Overcast"), (48, "Fog"), (57, "Drizzle"),
          (67, "Rain"), (77, "Snow"), (82, "Rain showers"), (86, "Snow showers"), (99, "Thunderstorm")]
 
 
 def sky(code):
     return "" if code is None else next((name for top, name in NAMES if code <= top), "")
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=30) as r:
+        return json.load(r)
+
+
+def merge(data, canada):  # the Canadian code where there is one, else the first forecast's
+    near = dict(zip(canada["hourly"]["time"], canada["hourly"]["weather_code"]))
+    h = data["hourly"]
+    h["weather_code"] = [c if near.get(t) is None else near[t] for t, c in zip(h["time"], h["weather_code"])]
 
 
 def hours(data, day):
@@ -54,7 +70,10 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:  # a saved reply, for testing
         reply = json.load(open(sys.argv[1], encoding="utf-8"))
     else:
-        with urllib.request.urlopen(URL, timeout=30) as r:
-            reply = json.load(r)
+        reply = fetch(URL)
+        try:
+            merge(reply, fetch(CANADA))
+        except (OSError, KeyError, ValueError) as e:
+            print("Canadian model not available, using the first forecast:", e)
     with open("clima.ics", "w", encoding="utf-8", newline="") as f:
         f.write(build(reply, f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"))
